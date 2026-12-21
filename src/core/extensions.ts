@@ -35,6 +35,8 @@ export type ExtensionAgent = {
   readonly name: string;
   readonly skillsDir: string;
   readonly alsoReads: readonly string[];
+  readonly duplicates?: "user-dir-first";
+  readonly excludes?: string;
   readonly cli: { readonly bin: string; readonly update: string };
 };
 
@@ -112,6 +114,10 @@ const parseAgent = (v: unknown, path: string): Result<ExtensionAgent, Fail> => {
   if (!dir.ok) return dir;
   const also = strList(v["alsoReads"], `${path}.alsoReads`);
   if (!also.ok) return also;
+  const dupRaw = v["duplicates"];
+  if (dupRaw !== undefined && dupRaw !== "user-dir-first") return err(`${path}.duplicates: expected "user-dir-first"`);
+  const excl = str(v["excludes"], `${path}.excludes`, false);
+  if (!excl.ok) return excl;
   const cli = v["cli"] === undefined ? {} : v["cli"];
   if (!isRecord(cli)) return err(`${path}.cli: expected { bin, update }`);
   const bin = str(cli["bin"], `${path}.cli.bin`, false);
@@ -119,7 +125,15 @@ const parseAgent = (v: unknown, path: string): Result<ExtensionAgent, Fail> => {
   const update = str(cli["update"], `${path}.cli.update`, false);
   if (!update.ok) return update;
   const name = typeof v["name"] === "string" && v["name"].trim() !== "" ? v["name"].trim() : i.value;
-  return ok({ id: i.value, name, skillsDir: dir.value, alsoReads: also.value, cli: { bin: bin.value || i.value, update: update.value } });
+  return ok({
+    id: i.value,
+    name,
+    skillsDir: dir.value,
+    alsoReads: also.value,
+    ...(dupRaw === "user-dir-first" ? { duplicates: "user-dir-first" as const } : {}),
+    ...(excl.value !== "" ? { excludes: excl.value } : {}),
+    cli: { bin: bin.value || i.value, update: update.value },
+  });
 };
 
 const PARAM = /^[a-z][a-z0-9_]*$/;
@@ -167,6 +181,8 @@ const agentOf = (e: ExtensionAgent, extension: string): Agent => ({
   userDir: dirFn(e.skillsDir),
   listing: { kind: "plain" },
   alsoReads: e.alsoReads.map(dirFn),
+  ...(e.duplicates ? { duplicates: e.duplicates } : {}),
+  ...(e.excludes ? { excludes: { fileId: `${e.id}-settings`, file: dirFn(e.excludes) } } : {}),
   cli: e.cli,
   extension,
 });

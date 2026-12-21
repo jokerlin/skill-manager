@@ -69,6 +69,7 @@ export const applyJobs = async (
         runner,
         hubStore: app.storeDir,
         agentDirs: agentDirsRel(agents),
+        agents,
         replaceConflictsInto: o.replaceConflicts ? `${host.skm}/backups/${ts}/conflicts` : undefined,
         log: (line) => sink({ type: "log", host: host.id, line }),
       });

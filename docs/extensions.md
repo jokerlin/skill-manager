@@ -32,6 +32,8 @@ agents:                     # coding agents beyond claude / codex / pi
     name: OpenCode          # display name
     skillsDir: ~/.config/opencode/skills
     alsoReads: [~/.claude/skills]   # other dirs this agent also loads (reported, never managed)
+    duplicates: user-dir-first      # optional; when skillsDir and alsoReads share a name, only skillsDir loads (like pi)
+    excludes: ~/.config/opencode/settings.json   # optional; Pi-style JSON settings file where `skills` holds `-skills/<name>`
     cli: { bin: opencode, update: opencode upgrade }   # both optional; bin defaults to the id
 
 sources:                    # where upstreams with `source: <id>` get their skills (see Sources)
@@ -51,6 +53,7 @@ An extension agent behaves like a built-in agent with a plain skill listing:
 
 - Add its id to `agents:` in `config.yaml` (and to `hosts.<host>.agents` if you list agents per host). Then rules, `skm sync`, `skm status` and the app's grids include it.
 - skm links store skills into `skillsDir` on every host where the agent is enabled.
+- When `duplicates: user-dir-first` is set, skm treats a same-name copy in `alsoReads` as shadowed by `skillsDir` instead of loaded twice. When `excludes` names a JSON settings file, skm writes `-skills/<name>` into its `skills` array to switch off skills that land in a shared `alsoReads` directory (such as `~/.agents/skills`) when the agent does not want them, the same way Pi's `settings.json` works.
 - skm counts the listing cost with the o200k tokenizer and no budget limit, because skm does not know how that agent truncates its listing.
 - `skm harness` shows `cli.bin --version` on each host, and `skm harness update` runs `cli.update`.
 

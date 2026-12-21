@@ -45,11 +45,16 @@ describe("extensions", () => {
   test("reports the first problem with its path", () => {
     expect(parseExtension("agents: [{ id: Bad }]", "f", "f")).toEqual({ ok: false, error: "agents[0].id: expected an id (lowercase letters, digits, dashes)" });
     expect(parseExtension("agents: [{ id: x }]", "f", "f")).toEqual({ ok: false, error: "agents[0].skillsDir: expected a non-empty string" });
+    expect(parseExtension("agents: [{ id: x, skillsDir: ~/x, duplicates: last }]", "f", "f")).toEqual({ ok: false, error: 'agents[0].duplicates: expected "user-dir-first"' });
     expect(parseExtension("hooks: {}", "f", "f")).toEqual({ ok: false, error: "unknown keys: hooks" });
   });
 
-  test("an extension agent resolves like a built-in one, as a plain-listing agent", () => {
-    const ext = parseExtension(OPENCODE, "f", "mine");
+  test("an extension agent resolves like a built-in one, including duplicates and excludes", async () => {
+    const ext = parseExtension(
+      `${OPENCODE}  - id: mypi\n    skillsDir: ~/.mypi/agent/skills\n    alsoReads: [~/.agents/skills]\n    duplicates: user-dir-first\n    excludes: ~/.mypi/agent/settings.json\n`,
+      "f",
+      "mine",
+    );
     if (!ext.ok) throw new Error(ext.error);
     const reg = buildRegistry([ext.value]);
     const a = resolveAgent("opencode", {}, reg.agents);
@@ -57,6 +62,13 @@ describe("extensions", () => {
     expect(a.some && a.value.alsoReads.map((f) => f("/home/u"))).toEqual(["/home/u/.claude/skills"]);
     expect(a.some && a.value.listing).toEqual({ kind: "plain" });
     expect(a.some && a.value.extension).toBe("mine");
+
+    const p = resolveAgent("mypi", {}, reg.agents);
+    expect(p.some && p.value.duplicates).toBe("user-dir-first");
+    expect(p.some && p.value.excludes?.fileId).toBe("mypi-settings");
+    expect(p.some && p.value.excludes?.file("/home/u")).toBe("/home/u/.mypi/agent/settings.json");
+    const { commandsScript } = await import("../src/core/scripts");
+    expect(commandsScript([{ op: "exclude", host: "local", agent: "mypi", skill: "solo" }], reg.agents)).toContain("skills_exclude add \"$HOME\"/'.mypi/agent/settings.json' '-skills/solo'");
   });
 
   test("the Codex desktop app (ChatGPT.app) is part of the built-in codex agent, not an extension", () => {

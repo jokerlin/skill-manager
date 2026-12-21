@@ -50,7 +50,7 @@ export const contextFor = (agent: Agent, facts: HostFacts, fallbackTokens: numbe
 };
 
 export const buildHostView = (hostId: string, agents: readonly Agent[], inv: Inventory, contextTokens: number, hubOverrides: BudgetOverrides = {}, owned: readonly OwnedPolicy[] = []): HostView => {
-  const facts = hostFacts(inv, owned);
+  const facts = hostFacts(inv, owned, agents);
   const states = Object.fromEntries(agents.filter((a) => a.plugins !== undefined).map((a) => [a.id, pluginStates(inv, facts, a.id)]));
   const loaded = agents.map((a) => [a.id, loadedFor(inv, facts, a)] as const);
   const effective = Object.fromEntries(loaded.map(([id, l]) => [id, l.loaded]));

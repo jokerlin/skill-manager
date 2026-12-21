@@ -1,5 +1,5 @@
 import { shQuote } from "../lib/sh";
-import { agentById, excludePattern } from "./agents";
+import { AGENTS, type Agent, agentById, excludePattern } from "./agents";
 import type { Op } from "./plan";
 
 /**
@@ -195,7 +195,7 @@ export const commandLabel = (o: Op): string => {
 const opTextFallback = (o: Op): string => o.op;
 
 /** The argv (already sh-quoted) that performs a command op on the host, or undefined for non-command ops. */
-const commandArgv = (o: Op): string | undefined => {
+const commandArgv = (o: Op, agents: readonly Agent[] = AGENTS): string | undefined => {
   switch (o.op) {
     case "marketplace-add":
       return o.agent === "claude" ? `claude plugin marketplace add ${shQuote(o.source)}` : o.agent === "codex" ? `codex plugin marketplace add ${shQuote(o.source)}` : undefined;
@@ -209,7 +209,8 @@ const commandArgv = (o: Op): string | undefined => {
       return `sh -c ${shQuote(o.command)}`;
     case "exclude":
     case "unexclude": {
-      const a = agentById(o.agent);
+      const found = agents.find((x) => x.id === o.agent);
+      const a = found !== undefined ? { some: true as const, value: found } : agentById(o.agent);
       const ex = a.some ? a.value.excludes : undefined;
       return ex === undefined ? undefined : `skills_exclude ${o.op === "exclude" ? "add" : "remove"} ${shPath(ex.file("~"))} ${shQuote(excludePattern(o.skill))}`;
     }
@@ -259,7 +260,7 @@ export const SKILLS_EXCLUDE_FN = [
  * Runs every command op through the owning CLI on the host. Each op prints `ok<TAB>label` or
  * `fail<TAB>label<TAB>last lines`; one failure never stops the others. stdin is /dev/null so CLIs cannot eat the script.
  */
-export const commandsScript = (ops: readonly Op[]): string =>
+export const commandsScript = (ops: readonly Op[], agents: readonly Agent[] = AGENTS): string =>
   [
     "#!/bin/sh",
     "set -u",
@@ -269,7 +270,7 @@ export const commandsScript = (ops: readonly Op[]): string =>
     `TMP=$(mktemp)`,
     `in_dir() { d=$1; shift; (cd "$d" && "$@"); }`,
     `run() { label=$1; shift; if "$@" </dev/null >"$TMP" 2>&1; then printf 'ok\\t%s\\n' "$label"; else printf 'fail\\t%s\\t%s\\n' "$label" "$(tail -n 3 "$TMP" | tr '\\n\\t' '  ')"; fi; }`,
-    ...ops.flatMap((o) => { const argv = commandArgv(o); return argv === undefined ? [] : [`run ${shQuote(commandLabel(o))} ${argv}`]; }),
+    ...ops.flatMap((o) => { const argv = commandArgv(o, agents); return argv === undefined ? [] : [`run ${shQuote(commandLabel(o))} ${argv}`]; }),
     `rm -f "$TMP"`,
     "exit 0",
   ].join("\n") + "\n";

@@ -28,8 +28,9 @@ const asUnreachable = (host: string) => (e: RunError): HostError => ({ kind: "un
 
 export const probeHost = async (h: HostConfig, agents: readonly Agent[], owned: readonly OwnedPolicy[], runner: Runner): Promise<Result<Inventory, HostError>> => {
   const extra = ownedProbe(owned);
+  const agentFiles = Object.fromEntries(agents.flatMap((a) => (a.excludes ? [[a.excludes.fileId, a.excludes.file("~")] as const] : [])));
   const out = await runner.sh(
-    probeScript({ skm: h.skm, agentDirs: agentDirsRel(agents), alsoReads: alsoReadsRel(agents), pluginCaches: pluginCachesRel(agents), builtinDirs: builtinDirsRel(agents), files: { ...PROBE_FILES, ...extra.files }, commands: PROBE_COMMANDS, tools: [...new Set([...PROBE_TOOLS, ...extra.tools])] }),
+    probeScript({ skm: h.skm, agentDirs: agentDirsRel(agents), alsoReads: alsoReadsRel(agents), pluginCaches: pluginCachesRel(agents), builtinDirs: builtinDirsRel(agents), files: { ...PROBE_FILES, ...agentFiles, ...extra.files }, commands: PROBE_COMMANDS, tools: [...new Set([...PROBE_TOOLS, ...extra.tools])] }),
     { timeoutMs: 90_000 },
   );
   if (!out.ok) return err(asUnreachable(h.id)(out.error));

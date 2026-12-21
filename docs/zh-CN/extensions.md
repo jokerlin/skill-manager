@@ -32,6 +32,8 @@ agents:                     # claude / codex / pi 以外的编程 agent
     name: OpenCode          # 显示名
     skillsDir: ~/.config/opencode/skills
     alsoReads: [~/.claude/skills]   # 该 agent 还会加载的其他目录（只报告，不管理）
+    duplicates: user-dir-first      # 可选；skillsDir 与 alsoReads 同名时只加载 skillsDir 那份（同 pi）
+    excludes: ~/.config/opencode/settings.json   # 可选；Pi 风格的 JSON 设置文件，在 `skills` 数组里写入 `-skills/<name>`
     cli: { bin: opencode, update: opencode upgrade }   # 都可选；bin 默认等于 id
 
 sources:                    # upstream 里写 `source: <id>` 时从这里取 skill（见「技能来源」）
@@ -51,6 +53,7 @@ skm 0.6 删除了 `tools:` 和 `apps:` 两个列表。文件里还有其中一�
 
 - 把它的 id 加到 `config.yaml` 的 `agents:` 里（如果你按主机列 agent，也加到 `hosts.<host>.agents`）。之后规则、`skm sync`、`skm status` 和 App 的网格都会包含它。
 - 在启用该 agent 的每台主机上，skm 把 store 里的 skill 软链到 `skillsDir`。
+- 设了 `duplicates: user-dir-first` 时，`alsoReads` 里的同名副本记为被 `skillsDir` 遮蔽（shadowed），不按重复加载计。设了 `excludes`（JSON 设置文件路径）时，若有不想对该 agent 启用的 skill 落进了共享的 `alsoReads` 目录（如 `~/.agents/skills`），skm 会在该文件的 `skills` 数组里写入 `-skills/<name>` 将其排除，方式与内置 `pi` 的 `settings.json` 一致。
 - listing 成本用 o200k 分词器估算，不设预算上限，因为 skm 不知道该 agent 怎么截断 listing。
 - `skm harness` 在每台主机上显示 `cli.bin --version`，`skm harness update` 执行 `cli.update`。
 

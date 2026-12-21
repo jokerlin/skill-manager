@@ -1,3 +1,4 @@
+import type { Agent } from "../core/agents";
 import type { HostConfig } from "../core/config";
 import { type Op, isCommandOp, opText } from "../core/plan";
 import { type CommandResult, applyScript, commandsScript, parseCommandOutput, shPath } from "../core/scripts";
@@ -21,6 +22,7 @@ export type ExecuteArgs = {
   readonly runner: Runner;
   readonly hubStore: string;                               // absolute hub store dir
   readonly agentDirs: Readonly<Record<string, string>>;    // agent → ~/... on the host
+  readonly agents?: readonly Agent[];                      // resolved agents on the host (for extension excludes)
   readonly replaceConflictsInto: string | undefined;       // ~/.skm/backups/<ts>/conflicts
   readonly log: (line: string) => void;
 };
@@ -68,7 +70,7 @@ export const executePlan = async (a: ExecuteArgs): Promise<SyncReport> => {
     const cmds = ops.filter(isCommandOp);
     if (cmds.length === 0) return base;
     cmds.forEach((o) => log(`${host.id}: ${opText(o)}`));
-    const r = await runner.sh(commandsScript(cmds), { timeoutMs: 600_000 });
+    const r = await runner.sh(commandsScript(cmds, a.agents), { timeoutMs: 600_000 });
     if (!r.ok) return { ...base, error: { kind: "step-failed", host: host.id, step: "commands", detail: runError(r.error) } };
     const commands = parseCommandOutput(r.value.stdout);
     commands.forEach((c) => log(`${host.id}: ${c.ok ? "ok" : "FAILED"} ${c.label}${c.ok ? "" : ` — ${c.detail}`}`));

@@ -44,16 +44,19 @@ export const realIo = (app: AppState): TuiIo => ({
     const r = await backupHost(host, runnerFor(host), backupPathsFor(host, agentsOn(app.config, host)), app.skmHome, ts);
     return r.ok ? { ok: true, value: r.value.dir } : r;
   },
-  apply: (host, ops, replaceConflicts, ts, log) =>
-    executePlan({
+  apply: (host, ops, replaceConflicts, ts, log) => {
+    const agents = agentsOn(app.config, host);
+    return executePlan({
       host,
       ops,
       runner: runnerFor(host),
       hubStore: app.storeDir,
-      agentDirs: agentDirsRel(agentsOn(app.config, host)),
+      agentDirs: agentDirsRel(agents),
+      agents,
       replaceConflictsInto: replaceConflicts ? `${host.skm}/backups/${ts}/conflicts` : undefined,
       log,
-    }),
+    });
+  },
   now: nowStamp,
   upstreams: (offline) => checkUpstreams(app, { offline, ref: none }),
   upstreamUpdate: async (skills, force, onEvent) => {

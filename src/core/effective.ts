@@ -1,6 +1,6 @@
 import { type Option, none, some } from "../lib/result";
 import { estimateTokens } from "../lib/tokens";
-import type { Agent } from "./agents";
+import { AGENTS, type Agent } from "./agents";
 import type { CodexModels } from "./codex-model";
 import { type OwnedPolicy, lockFileId } from "./config";
 import { descriptionText, listingText, parseSkillMd } from "./frontmatter";
@@ -54,7 +54,7 @@ export type HostFacts = {
 
 
 /** Parse every config/lock file the probe shipped. Parse failures become `errors`, never exceptions. */
-export const hostFacts = (inv: Inventory, owned: readonly OwnedPolicy[] = []): HostFacts => {
+export const hostFacts = (inv: Inventory, owned: readonly OwnedPolicy[] = [], agents: readonly Agent[] = AGENTS): HostFacts => {
   const errors: string[] = [];
   const use = <T>(id: string, parse: (t: string) => { ok: true; value: T } | { ok: false; error: { kind: string; file: string; message: string } }, fallback: T): T => {
     const text = inv.files[id];
@@ -87,7 +87,10 @@ export const hostFacts = (inv: Inventory, owned: readonly OwnedPolicy[] = []): H
     codexModels: use("codex-models", parseCodexModels, {}),
     locks: { owned: Object.fromEntries(owned.map((o) => [o.skill, o.tool])), skillsCli: new Set(Object.keys(agentsLock)) },
     ownedVersions,
-    excluded: { pi: use("pi-settings", parsePiSettings, new Set<string>()) },
+    excluded: Object.fromEntries(
+      [...AGENTS, ...agents.filter((a) => !AGENTS.some((b) => b.id === a.id))]
+        .flatMap((a) => (a.excludes ? [[a.id, use(a.excludes.fileId, parsePiSettings, new Set<string>())] as const] : [])),
+    ),
     errors,
   };
 };
