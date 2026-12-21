@@ -4,6 +4,16 @@ All notable changes to Skill Manager. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-21
+
+### Added
+
+- Extension agents can declare `duplicates: user-dir-first` and `excludes: <settings.json>`. Agents that also scan a shared directory (such as `~/.agents/skills`) now report same-name copies there as shadowed instead of loaded twice, and write `-skills/<name>` into their JSON settings file to switch off skills they do not want, the same way built-in `pi` does.
+
+### Fixed
+
+- When a CLI-owned skill reaches a reader agent through a shared directory (for example `~/.agents/skills` written for Codex) or is ensured there in the same sync, `skm sync` now unlinks any stale store symlink left in the reader's own skills directory instead of shadowing the CLI copy and triggering a startup collision warning.
+
 ## [0.6.2] - 2026-11-18
 
 ### Fixed
@@ -136,7 +146,8 @@ First public release.
 - Self-update from GitHub Releases with an Ed25519-signed manifest and SHA-512 checks.
 - Release workflow with build provenance attestations and `SHA256SUMS`.
 
-[Unreleased]: https://github.com/jokerlin/skill-manager/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/jokerlin/skill-manager/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/jokerlin/skill-manager/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/jokerlin/skill-manager/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/jokerlin/skill-manager/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/jokerlin/skill-manager/compare/v0.5.5...v0.6.0
