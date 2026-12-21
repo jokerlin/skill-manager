@@ -54,6 +54,31 @@ describe("CLI-owned skills loaded through a shared directory", () => {
       expect(planFor(c, [skill], host, inventory)).toContainEqual({ op: "link", host: "mini", agent: "pi", skill: "acme" });
     }
   });
+  test("a stale store link in Pi's user dir is unlinked when the shared CLI dir provides the skill (or is ensured this sync)", () => {
+    const staleLink: Inventory = {
+      ...inv,
+      agentDirs: { ...inv.agentDirs, pi: { exists: true, entries: [{ kind: "managed", name: "acme", direct: true, hash: "old-store-copy" }] } },
+    };
+    expect(planFor(c, [skill], host, staleLink)).toEqual([{ op: "unlink", host: "mini", agent: "pi", skill: "acme" }]);
+
+    const promoted = parseConfig(`agents: [claude, codex, pi]\nhosts: { local: {}, mini: { ssh: mini } }\nowned: { acme: { tool: acme, ensure: acme setup, agents: [claude, codex] } }`);
+    if (!promoted.ok) throw new Error("invalid fixture");
+    const beforeEnsure: Inventory = {
+      ...inv,
+      agentDirs: {
+        claude: { exists: true, entries: [{ kind: "managed", name: "acme", direct: true, hash: "old-store-copy" }] },
+        codex: { exists: true, entries: [{ kind: "managed", name: "acme", direct: true, hash: "old-store-copy" }] },
+        pi: { exists: true, entries: [{ kind: "managed", name: "acme", direct: true, hash: "old-store-copy" }] },
+      },
+      alsoReads: { pi: [{ kind: "managed", name: "acme", direct: true, hash: "old-store-copy" }] },
+    };
+    expect(planFor(promoted.value, [skill], host, beforeEnsure)).toEqual([
+      { op: "unlink", host: "mini", agent: "claude", skill: "acme" },
+      { op: "unlink", host: "mini", agent: "codex", skill: "acme" },
+      { op: "unlink", host: "mini", agent: "pi", skill: "acme" },
+      { op: "owned-ensure", host: "mini", skill: "acme", tool: "acme", command: "acme setup" },
+    ]);
+  });
 });
 
 describe("pi exclusions for skills that land in the shared ~/.agents/skills", () => {

@@ -1,6 +1,6 @@
 import { type Agent, resolveAgent } from "../core/agents";
 import { type Config, type HostConfig, PLUGIN_AGENTS, hostAgents, marketplaceFor } from "../core/config";
-import { type HostFacts, type PluginState, effectiveFor, hostFacts, pluginStates } from "../core/effective";
+import { type HostFacts, type PluginState, hostFacts, pluginStates } from "../core/effective";
 import { type Inventory, entryHash } from "../core/inventory";
 import { type ExcludeCell, type Op, type OwnedRule, type PluginCell, planHost } from "../core/plan";
 import { desiredFor, pluginWanted } from "../core/scope";
@@ -36,7 +36,7 @@ export const desiredOn = (c: Config, skills: readonly Skill[], h: HostConfig): R
 };
 
 /** agent id → plugin states on this host (agents with a plugin system only). */
-export const pluginStatesOn = (c: Config, h: HostConfig, inv: Inventory, facts: HostFacts = hostFacts(inv, c.owned)): Record<string, PluginState[]> =>
+export const pluginStatesOn = (c: Config, h: HostConfig, inv: Inventory, facts: HostFacts = hostFacts(inv, c.owned, agentsOn(c, h))): Record<string, PluginState[]> =>
   Object.fromEntries(agentsOn(c, h).filter((a) => PLUGIN_AGENTS.includes(a.id)).map((a) => [a.id, pluginStates(inv, facts, a.id)]));
 
 /** Desired plugin cells for this host; marketplace from the policy, else whatever marketplace the host already has the plugin from. `enabled: false` makes every cell unwanted. */
@@ -82,24 +82,37 @@ export const excludeCellsFor = (
   });
 
 export const planFor = (c: Config, skills: readonly Skill[], h: HostConfig, inv: Inventory, hubMarketplaces: Readonly<Record<string, MarketplaceSource>> = {}): Op[] => {
-  const facts = hostFacts(inv, c.owned);
-  const states = pluginStatesOn(c, h, inv, facts);
   const agents = agentsOn(c, h);
+  const facts = hostFacts(inv, c.owned, agents);
+  const states = pluginStatesOn(c, h, inv, facts);
   const owned = ownedRules(c);
   const desired = desiredOn(c, skills, h);
-  // A CLI-owned skill can already reach a reader through a writer's shared directory.
-  // Keep the target wanted, but do not install a second store copy over that CLI version.
+  // A CLI-owned skill can already reach a reader through a writer's shared directory (or is about to via owned-ensure).
+  // Keep the target wanted, skip installing a store copy over that CLI version, and unlink any stale store link in the reader's user dir.
   const toInstall = Object.fromEntries(agents.map((a) => {
-    const provided = new Set(effectiveFor(inv, facts, a).filter((e) => {
-      if (e.source.kind !== "legacy" || e.storage.kind !== "real-dir") return false;
-      if (inv.agentDirs[a.id]?.entries.some((entry) => entry.name === e.name)) return false;
-      const dir = e.source.dir;
+    const shared = new Set(a.alsoReads.map((f) => f(inv.home)));
+    const hasCustomUserEntry = (name: string): boolean => {
+      const existing = inv.agentDirs[a.id]?.entries.find((entry) => entry.name === name);
+      return existing !== undefined && existing.kind !== "managed";
+    };
+    const onDisk = (inv.alsoReads[a.id] ?? []).filter((e) => {
+      if (e.kind !== "dir" || entryHash(e) === "" || hasCustomUserEntry(e.name)) return false;
+      const dir = inv.alsoDirs[a.id]?.[e.name] ?? a.alsoReads[0]?.(inv.home) ?? "";
       return owned.some((o) => o.skill === e.name && inv.tools[o.tool] !== undefined && o.agents.some
         && !o.agents.value.includes(a.id) && o.agents.value.some((id) => {
           const writer = resolveAgent(id, c.agentOverrides, c.registry.agents);
           return writer.some && writer.value.userDir(inv.home) === dir;
         }));
-    }).map((e) => e.name));
+    }).map((e) => e.name);
+    const ensuring = shared.size === 0 ? [] : owned.filter((o) =>
+      !hasCustomUserEntry(o.skill) && o.command.some && inv.tools[o.tool] !== undefined && o.agents.some && !o.agents.value.includes(a.id)
+      && o.agents.value.some((id) => {
+        if (!(desired[id] ?? []).includes(o.skill)) return false;
+        if (inv.agentDirs[id]?.entries.find((e) => e.name === o.skill)?.kind === "dir") return false;
+        const writer = resolveAgent(id, c.agentOverrides, c.registry.agents);
+        return writer.some && shared.has(writer.value.userDir(inv.home));
+      })).map((o) => o.skill);
+    const provided = new Set([...onDisk, ...ensuring]);
     return [a.id, (desired[a.id] ?? []).filter((name) => !provided.has(name))];
   }));
   return planHost({
